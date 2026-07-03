@@ -11,11 +11,15 @@ class PoseEstimator():
         self.model_path = model_path
         self.running_mode = running_mode
 
-        self._options = vision.PoseLandmarkerOptions(
+        options_kwargs = dict(
            base_options = python.BaseOptions(model_asset_path = self.model_path),
            running_mode = self.running_mode,
-           result_callback = self._result_callback
         )
+        # result_callback is only allowed (and required) in LIVE_STREAM mode
+        if self.running_mode == mp.tasks.vision.RunningMode.LIVE_STREAM:
+            options_kwargs["result_callback"] = self._result_callback
+
+        self._options = vision.PoseLandmarkerOptions(**options_kwargs)
 
         self._detector = vision.PoseLandmarker.create_from_options(self._options)
         self._latest_result = None
@@ -36,6 +40,12 @@ class PoseEstimator():
             if self._latest_result is None:
                 return None
             return Pose(self._latest_result)
+        elif self.running_mode == mp.tasks.vision.RunningMode.VIDEO:
+            detection_result = self._detector.detect_for_video(frame, timestamp_ms)
+            return Pose(detection_result)
         else:
             detection_result = self._detector.detect(frame)
             return Pose(detection_result)
+
+    def close(self):
+        self._detector.close()

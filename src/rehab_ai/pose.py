@@ -4,11 +4,13 @@ import numpy as np
 class Pose():
     def __init__(self, detection_result):
         self.landmarks_list = detection_result.pose_landmarks
-
-        self._DrawingStyles = mp.tasks.vision.drawing_styles
-        self._DrawingUtils = mp.tasks.vision.drawing_utils
+        self.world_landmarks_list = detection_result.pose_world_landmarks
 
     def draw_landmarks(self, frame):
+        # looked up lazily so Pose objects can be built on mediapipe versions
+        # that lack the drawing helpers (only needed when actually drawing)
+        self._DrawingStyles = mp.tasks.vision.drawing_styles
+        self._DrawingUtils = mp.tasks.vision.drawing_utils
         annotated_image = np.copy(frame)
 
         pose_landmark_style = self._DrawingStyles.get_default_pose_landmarks_style()

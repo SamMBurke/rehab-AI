@@ -1,0 +1,20 @@
+# Large dataset artifacts - download from Zenodo instead (see README)
+data/SYDE660A_Dataset/videos/
+data/**/*.zip
+*.mp4
+
+# Backup of the exploration repo's git history (leftover from merging the repos)
+data/SYDE660A_Dataset/.git.exploration-repo-backup/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
