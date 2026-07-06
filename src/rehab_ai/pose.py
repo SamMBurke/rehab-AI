@@ -33,4 +33,4 @@ class Pose():
     def get_landmark(self, pose_landmark=mp.tasks.vision.PoseLandmark):
         if not self.is_detected:
             return None
-        return self.landmarks_list[0][pose_landmark]
+        return self.world_landmarks_list[0][pose_landmark]
