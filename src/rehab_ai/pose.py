@@ -6,6 +6,10 @@ class Pose():
         self.landmarks_list = detection_result.pose_landmarks
         self.world_landmarks_list = detection_result.pose_world_landmarks
 
+    @property
+    def is_detected(self):
+        return len(self.landmarks_list) > 0
+
     def draw_landmarks(self, frame):
         # looked up lazily so Pose objects can be built on mediapipe versions
         # that lack the drawing helpers (only needed when actually drawing)
@@ -25,3 +29,8 @@ class Pose():
                 connection_drawing_spec = pose_connection_style
             )
         return annotated_image
+    
+    def get_landmark(self, pose_landmark=mp.tasks.vision.PoseLandmark):
+        if not self.is_detected:
+            return None
+        return self.world_landmarks_list[0][pose_landmark]
