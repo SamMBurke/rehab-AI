@@ -15,6 +15,17 @@ venv/
 env/
 .ipynb_checkpoints/
 
+# iOS / Xcode
+ios/RehabAI.xcodeproj/
+ios/RehabAI.xcworkspace/
+ios/RehabAI/Info.plist
+ios/Pods/
+ios/Podfile.lock
+ios/build/
+**/DerivedData/
+**/xcuserdata/
+*.xcuserstate
+
 # OS
 .DS_Store
 Thumbs.db
