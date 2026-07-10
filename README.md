@@ -13,10 +13,25 @@ Key documents:
 ## Repo layout
 
 ```
-src/rehab_ai/            main package: PoseEstimator, Pose, pose_extraction (Stage 1)
+src/rehab_ai/            main package
+  PoseEstimator, Pose      MediaPipe wrappers
+  PoseAnalyzer             joint angles (knee, hip, ankle, shoulder, elbow) from a pose
+  pose_extraction.py       Stage 1: cache per-rep landmarks
+  pose_adapter.py          feed cached reps through PoseAnalyzer -> per-frame angle series
+  segmentation.py          split each rep into descent / bottom / ascent phases
+  features.py              per-rep interpretable feature vector
+  build_features.py        batch-build the feature table CSV
+  evaluation.py            leave-one-subject-out folds, hygiene drops, metrics
+  models_rules.py          min-knee threshold rule
+  models_linear.py         logistic regression
+  models_trees.py          gradient-boosted trees
+  run_loso.py              run all models under LOSO, write the results report
+  score_rep.py             score a single rep npz end to end
 src/config/settings.py   paths to the pretrained MediaPipe models
 models/pretrained/       MediaPipe pose_landmarker .task files (lite/full/heavy)
 notebooks/               live-webcam pose demo notebooks
+tests/                   pytest suite (run from the repo root)
+reports/                 generated evaluation reports
 data/SYDE660A_Dataset/   REHAB24-6 dataset + exploration outputs (videos NOT in git)
 data/poses/ex6/          cached per-rep pose landmarks (committed, ~30MB)
 ```
@@ -82,6 +97,46 @@ import numpy as np
 rep = np.load("data/poses/ex6/PM_008_rep01_cam18.npz")
 ```
 
+## Stages 2-4a: angles, segmentation, features, and scoring
+
+The cached landmarks are fed through `PoseAnalyzer` (the same joint-angle code
+used by the live demo) to produce per-frame knee/hip/trunk angle series. Each
+rep is smoothed and segmented into descent / bottom / ascent, reduced to one
+interpretable feature vector (depth, trunk lean, tempo, lockout, range of
+motion), and scored correct/incorrect. World landmarks (metric, hip-centered)
+are used throughout — image landmarks distort angles on the portrait videos.
+
+Everything below runs from the repo root and needs only the committed pose
+cache (no videos). Dev dependencies (scikit-learn, scipy, pytest) come with
+`requirements.txt`.
+
+```bash
+# rebuild the per-rep feature table -> ex6_rep_features.csv
+PYTHONPATH=src .venv/Scripts/python -m rehab_ai.build_features
+
+# run all models under leave-one-subject-out CV -> reports/stage4_loso_results.md
+PYTHONPATH=src .venv/Scripts/python -m rehab_ai.run_loso
+
+# score a single rep end to end (angles -> features -> prediction)
+PYTHONPATH=src .venv/Scripts/python -m rehab_ai.score_rep data/poses/ex6/PM_008_rep01_cam18.npz
+
+# tests
+.venv/Scripts/python -m pytest tests/ -v
+```
+
+**Evaluation protocol.** Splits are leave-one-subject-out (9 folds, never split
+a subject across train/test); low-quality reps are dropped and the count is
+printed (40 of 195 → N=155); one subject with too few incorrect reps is flagged
+and excluded from the pooled numbers; every accuracy is reported next to the
+majority-class baseline on the same rows.
+
+**Current results** (pooled LOSO, majority baseline 64.5%): logistic regression
+70.2% (F1 0.61) is the strongest model; gradient-boosted trees 69.5%; the
+single min-knee threshold rule 65.2%. The features that separate the classes
+are squat depth and forward trunk lean. See
+[reports/stage4_loso_results.md](reports/stage4_loso_results.md) for the full
+per-fold breakdown and model coefficients.
+
 ## Live webcam demo
 
 `notebooks/pose_estimator_test.ipynb` runs the `PoseEstimator` in LIVE_STREAM
@@ -90,9 +145,9 @@ mode against your webcam using the same pretrained models.
 ## Next steps (see REPORT.md for detail)
 
 1. ~~Pose extraction~~ (done — this repo)
-2. Joint angle computation (knee, hip, trunk) from cached landmarks
-3. Phase segmentation within each rep (descent / bottom / ascent)
-4. Interpretable classifier + feedback generation
+2. ~~Joint angle computation (knee, hip, trunk) from cached landmarks~~ (done — `pose_adapter.py` via `PoseAnalyzer`)
+3. ~~Phase segmentation within each rep (descent / bottom / ascent)~~ (done — `segmentation.py`)
+4. Interpretable classifier (done through the LOSO baseline — `run_loso.py`) + plain-language feedback generation (next)
 
 ## Citation / license
 
