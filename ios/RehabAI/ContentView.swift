@@ -24,6 +24,7 @@ struct ContentView: View {
                 if source == .video {
                     videoPicker
                 }
+                statsBar
                 Spacer()
                 if let message = activeError {
                     errorBanner(message)
@@ -101,6 +102,31 @@ struct ContentView: View {
         .padding(.top, 4)
     }
 
+    private var statsBar: some View {
+        HStack(spacing: 18) {
+            stat(String(format: "%.0f", activeSource.fps), "FPS")
+            stat(String(format: "%.0f ms", activeSource.inferenceMs), "inference")
+            if activeSource.imageSize != .zero {
+                stat("\(Int(activeSource.imageSize.width))×\(Int(activeSource.imageSize.height))", "res")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.top, 4)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 1) {
+            Text(value)
+                .font(.system(.footnote, design: .monospaced).weight(.semibold))
+                .foregroundStyle(.white)
+            Text(label)
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private struct AngleRow: Identifiable {
         let name: String
         let degrees: Double
@@ -110,10 +136,11 @@ struct ContentView: View {
     private var anglePanel: some View {
         let analyzer = activePose.map(PoseAnalyzer.init(pose:))
         let angles: [AngleRow] = [
-            ("L elbow", analyzer?.leftElbow),
-            ("R elbow", analyzer?.rightElbow),
-            ("L shoulder", analyzer?.leftShoulder),
-            ("R shoulder", analyzer?.rightShoulder),
+            ("Trunk lean", analyzer?.trunk),
+            ("L knee", analyzer?.leftKnee),
+            ("R knee", analyzer?.rightKnee),
+            ("L hip", analyzer?.leftHip),
+            ("R hip", analyzer?.rightHip),
         ].compactMap { name, value in value.map { AngleRow(name: name, degrees: $0) } }
 
         return VStack(alignment: .leading, spacing: 4) {

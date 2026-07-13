@@ -1,11 +1,14 @@
 import Foundation
 import AVFoundation
 import UIKit
+import QuartzCore
 
 final class CameraManager: NSObject, ObservableObject, PoseSource {
     @Published var latestPose: Pose?
     @Published var imageSize: CGSize = .zero
     @Published var errorMessage: String?
+    @Published var fps: Double = 0
+    @Published var inferenceMs: Double = 0
 
     let session = AVCaptureSession()
 
@@ -13,6 +16,10 @@ final class CameraManager: NSObject, ObservableObject, PoseSource {
     private let videoQueue = DispatchQueue(label: "rehab.camera.video")
     private var estimator: PoseEstimator?
     private let modelType: ModelType
+
+    private let perf = PerformanceMonitor()
+    private var submitTimes: [Int: CFTimeInterval] = [:]
+    private let submitLock = NSLock()
 
     init(modelType: ModelType = .full) {
         self.modelType = modelType
@@ -47,8 +54,21 @@ final class CameraManager: NSObject, ObservableObject, PoseSource {
 
         do {
             estimator = try PoseEstimator(modelType: modelType, runningMode: .liveStream)
-            estimator?.onLiveResult = { [weak self] pose in
-                DispatchQueue.main.async { self?.latestPose = pose }
+            estimator?.onLiveResult = { [weak self] pose, timestampMs in
+                guard let self else { return }
+                self.perf.tick()
+                self.submitLock.lock()
+                let submitted = self.submitTimes.removeValue(forKey: timestampMs)
+                self.submitTimes = self.submitTimes.filter { $0.key > timestampMs }
+                self.submitLock.unlock()
+                if let submitted {
+                    self.perf.addInference(ms: (CACurrentMediaTime() - submitted) * 1000)
+                }
+                DispatchQueue.main.async {
+                    self.latestPose = pose
+                    self.fps = self.perf.fps
+                    self.inferenceMs = self.perf.inferenceMs
+                }
             }
         } catch {
             DispatchQueue.main.async { self.errorMessage = error.localizedDescription }
@@ -115,6 +135,10 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestampMs = Int(CMTimeGetSeconds(pts) * 1000)
+        submitLock.lock()
+        // it's for the latency measurement
+        submitTimes[timestampMs] = CACurrentMediaTime()
+        submitLock.unlock()
         estimator?.detectAsync(sampleBuffer: sampleBuffer, orientation: .up, timestampMs: timestampMs)
     }
 }

@@ -5,7 +5,7 @@ final class PoseEstimator: NSObject {
 
     // in live mode the result comes back later through the delegate so we hand
     // it out with this closure
-    var onLiveResult: ((Pose) -> Void)?
+    var onLiveResult: ((Pose, Int) -> Void)?
 
     private var landmarker: PoseLandmarker!
     private let runningMode: RunningMode
@@ -61,7 +61,7 @@ extension PoseEstimator: PoseLandmarkerLiveStreamDelegate {
                         timestampInMilliseconds: Int,
                         error: Error?) {
         guard let result else { return }
-        onLiveResult?(Pose(result: result))
+        onLiveResult?(Pose(result: result), timestampInMilliseconds)
     }
 }
 

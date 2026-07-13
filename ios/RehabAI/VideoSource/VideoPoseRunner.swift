@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreImage
+import QuartzCore
 
 final class VideoPoseRunner: NSObject, ObservableObject, PoseSource {
 
@@ -8,11 +9,14 @@ final class VideoPoseRunner: NSObject, ObservableObject, PoseSource {
     @Published var imageSize: CGSize = .zero
     @Published var errorMessage: String?
     @Published var displayImage: CGImage?
+    @Published var fps: Double = 0
+    @Published var inferenceMs: Double = 0
 
     private let ciContext = CIContext()
     private let modelType: ModelType
     private let workQueue = DispatchQueue(label: "rehab.video.runner")
     private var isRunning = false
+    private let perf = PerformanceMonitor()
 
     init(modelType: ModelType = .full) {
         self.modelType = modelType
@@ -69,11 +73,20 @@ final class VideoPoseRunner: NSObject, ObservableObject, PoseSource {
                 previousMs = frame.timestampMs
                 lastClipMs = frame.timestampMs
 
+                // time just the pose model call (this is the real on-device speed;
+                // overall fps is slower because we also sleep to pace playback)
+                let t0 = CACurrentMediaTime()
                 let pose = estimator.detect(videoFrame: frame.sampleBuffer,
                                             timestampMs: timestampBase + frame.timestampMs)
+                let inferenceMs = (CACurrentMediaTime() - t0) * 1000
+                self.perf.tick()
+                self.perf.addInference(ms: inferenceMs)
+
                 let image = renderFrame(frame.sampleBuffer)
                 DispatchQueue.main.async {
                     self.latestPose = pose
+                    self.fps = self.perf.fps
+                    self.inferenceMs = self.perf.inferenceMs
                     if let image { self.displayImage = image }
                 }
             }
