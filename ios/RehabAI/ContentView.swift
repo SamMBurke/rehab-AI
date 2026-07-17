@@ -29,6 +29,9 @@ struct ContentView: View {
                 if let message = activeError {
                     errorBanner(message)
                 }
+                if source == .video, let assessment = video.assessment {
+                    assessmentCard(assessment)
+                }
                 anglePanel
             }
             .padding()
@@ -155,6 +158,30 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func assessmentCard(_ a: SquatAssessment) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: a.isCorrect ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                Text(a.isCorrect ? "CORRECT" : "NEEDS WORK")
+                    .font(.headline)
+                Spacer()
+                Text("\(Int((a.isCorrect ? a.probabilityCorrect : 1 - a.probabilityCorrect) * 100))% confident")
+                    .font(.caption).opacity(0.9)
+            }
+            ForEach(a.feedback, id: \.self) { line in
+                Text("• \(line)").font(.footnote)
+            }
+            Text(String(format: "min knee %.0f°   peak trunk %.0f°",
+                        a.features["min_knee_deg"], a.features["peak_trunk_deg"]))
+                .font(.caption2).opacity(0.85)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background((a.isCorrect ? Color.green : Color.orange).opacity(0.85),
+                    in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func errorBanner(_ message: String) -> some View {
