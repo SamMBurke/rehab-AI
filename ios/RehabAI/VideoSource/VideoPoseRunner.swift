@@ -79,48 +79,37 @@ final class VideoPoseRunner: NSObject, ObservableObject, PoseSource {
     }
 
     private func playLoop(extractor: VideoFrameExtractor, estimator: PoseEstimator) {
-        // MediaPipe vide mode wants timestamps that always go up. but every time
-        // we loop the clip the timestamps restart at 0, which it hates; so keep
-        // adding this base offset each loop so they keep climbing.
-        var timestampBase = 0
-        let frameIntervalMs = Int(1000.0 / Double(max(extractor.nominalFrameRate, 1)))
+        extractor.rewind()
+        buffer.reset()
+        var playStart: CFTimeInterval?
+        var firstMs: Int?
 
-        while isRunning {
-            extractor.rewind()
-            buffer.reset()
-            var lastClipMs = 0
-            var playStart: CFTimeInterval?
-            var firstMs: Int?
-
-            while isRunning, let frame = extractor.nextFrame() {
-                if firstMs == nil {
-                    firstMs = frame.timestampMs
-                    playStart = CACurrentMediaTime()
-                }
-                lastClipMs = frame.timestampMs
-                let t0 = CACurrentMediaTime()
-                let pose = estimator.detect(videoFrame: frame.sampleBuffer,
-                                            timestampMs: timestampBase + frame.timestampMs)
-                self.perf.addInference(ms: (CACurrentMediaTime() - t0) * 1000)
-                let image = renderFrame(frame.sampleBuffer)
-                buffer.append(pose)
-
-                // wait until this frame's scheduled moment (real-time playback)
-                let target = playStart! + Double(frame.timestampMs - firstMs!) / 1000.0
-                let now = CACurrentMediaTime()
-                if target > now { Thread.sleep(forTimeInterval: target - now) }
-
-                self.perf.tick()
-                DispatchQueue.main.async {
-                    self.latestPose = pose
-                    self.fps = self.perf.fps
-                    self.inferenceMs = self.perf.inferenceMs
-                    if let image { self.displayImage = image }
-                }
+        while isRunning, let frame = extractor.nextFrame() {
+            if firstMs == nil {
+                firstMs = frame.timestampMs
+                playStart = CACurrentMediaTime()
             }
-            if isRunning { assessRep(fps: Double(extractor.nominalFrameRate)) }
-            timestampBase += lastClipMs + frameIntervalMs
+            let t0 = CACurrentMediaTime()
+            let pose = estimator.detect(videoFrame: frame.sampleBuffer,
+                                        timestampMs: frame.timestampMs)
+            self.perf.addInference(ms: (CACurrentMediaTime() - t0) * 1000)
+            let image = renderFrame(frame.sampleBuffer)
+            buffer.append(pose)
+
+            let target = playStart! + Double(frame.timestampMs - firstMs!) / 1000.0
+            let now = CACurrentMediaTime()
+            if target > now { Thread.sleep(forTimeInterval: target - now) }
+
+            self.perf.tick()
+            DispatchQueue.main.async {
+                self.latestPose = pose
+                self.fps = self.perf.fps
+                self.inferenceMs = self.perf.inferenceMs
+                if let image { self.displayImage = image }
+            }
         }
+        if isRunning { assessRep(fps: Double(extractor.nominalFrameRate)) }
+        isRunning = false
     }
 
     private func assessRep(fps: Double) {
